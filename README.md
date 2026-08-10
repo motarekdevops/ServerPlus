@@ -53,6 +53,7 @@ ServerPlus lets you monitor your Linux servers over SSH — no agents to install
 <p align="center">
   <img src=".github/assets/screenshots/servers.png" alt="ServerPlus server list" width="800"/>
 </p>
+<img width="854" height="580" alt="Screenshot from 2026-08-10 15-21-23" src="https://github.com/user-attachments/assets/73c4a3b2-936f-4f4e-95e4-18023c4c76e7" />
 
 ---
 
