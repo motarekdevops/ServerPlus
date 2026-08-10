@@ -1,6 +1,7 @@
 <p align="center">
   <img src=".github/assets/logo.png" alt="ServerPlus logo" width="300"/>
 </p>
+
 # ServerPlus
 
 **Free, open-source, agentless infrastructure monitoring for DevOps engineers.**
@@ -29,6 +30,9 @@ ServerPlus lets you monitor your Linux servers over SSH — no agents to install
 
 - 🖥️ **Server management** — add, edit, group, and remove servers from a clean admin panel
 - 📊 **Live health checks** — CPU, RAM, disk, and uptime monitored on a schedule
+- 🧩 **Terraform template management** — built-in template editor with syntax highlighting (CodeJar + Prism) and placeholder support for EC2, S3, VPC, WorkMail, SES, and SNS
+- 🐳 **Docker container monitoring** — real-time container health checks, stats tracking, management, and event logging
+- ☸️ **Kubernetes pod monitoring** — track pod status, inspect live logs, view history, and monitor cluster pod events directly from Filament
 - 🔒 **SSL certificate monitoring** — tracks expiry per domain, with an inline dashboard banner when a certificate is nearing its threshold
 - 🚦 **Visual health indicators** — instant 🟢 Healthy / 🟡 Warning / 🔴 Critical / ⚫ Offline status
 - 🔔 **Alerting** — configurable warning/critical thresholds per check, with email and Telegram delivery
@@ -42,19 +46,15 @@ ServerPlus lets you monitor your Linux servers over SSH — no agents to install
 
 <img width="1424" height="752" alt="Post 2" src="https://github.com/user-attachments/assets/cc378da8-40a6-4def-a5c9-a6aac3cdea76" />
 
-
 <p align="center">
-
-<img width="496" height="558" alt="brave_screenshot_localhost" src="https://github.com/user-attachments/assets/978baf84-40f0-4019-a655-4f0181c7ecc0" />
-
+  <img width="496" height="558" alt="brave_screenshot_localhost" src="https://github.com/user-attachments/assets/978baf84-40f0-4019-a655-4f0181c7ecc0" />
 </p>
 
 <p align="center">
-
   <img src=".github/assets/screenshots/servers.png" alt="ServerPlus server list" width="800"/>
-
 </p>
 
+---
 
 ## Tech Stack
 
@@ -81,12 +81,14 @@ The fastest way to get ServerPlus running. Docker builds the app, runs migration
 ### Run it
 
 ```bash
-git clone https://github.com/motarekdevops/ServerPlus.git
+git clone [https://github.com/motarekdevops/ServerPlus.git](https://github.com/motarekdevops/ServerPlus.git)
 cd ServerPlus
 ./start.sh
+
 ```
 
 This will:
+
 1. Build the Docker image
 2. Run database migrations
 3. Create a default admin user
@@ -95,14 +97,16 @@ This will:
 
 Once it's up, log in at **http://localhost:8000/admin** with:
 
-- **Email:** `admin@serverplus.local`
-- **Password:** `password`
+* **Email:** `admin@serverplus.local`
+* **Password:** `password`
 
 > ⚠️ Change this password immediately after your first login.
 
 To stop the app:
+
 ```bash
 docker compose down
+
 ```
 
 ---
@@ -113,14 +117,14 @@ If you'd rather run it natively:
 
 ### Prerequisites
 
-- PHP 8.3+
-- Composer
-- SQLite
+* PHP 8.3+
+* Composer
+* SQLite
 
 ### Steps
 
 ```bash
-git clone https://github.com/motarekdevops/ServerPlus.git
+git clone [https://github.com/motarekdevops/ServerPlus.git](https://github.com/motarekdevops/ServerPlus.git)
 cd ServerPlus
 
 composer install
@@ -132,6 +136,7 @@ touch database/database.sqlite
 php artisan migrate
 
 php artisan make:filament-user
+
 ```
 
 Then, in three separate terminal windows:
@@ -145,6 +150,7 @@ php artisan queue:work
 
 # Terminal 3 — scheduler (triggers checks every 5 minutes)
 php artisan schedule:work
+
 ```
 
 Visit **http://localhost:8000/admin** and log in with the account you created.
@@ -180,24 +186,26 @@ ServerPlus can track SSL certificate expiry for any domain and warn you before i
 
 Go to **Admin Panel → Alert Settings** to configure how you want to be notified:
 
-- **Email** — enter the address alerts should be sent to. Configure your SMTP credentials in `.env` (`MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD`, etc.). Works with Gmail, Mailtrap, or any SMTP provider.
-- **Telegram** — enter your bot token (create one via [@BotFather](https://t.me/BotFather)) and your chat ID (find yours via [@userinfobot](https://t.me/userinfobot)).
+* **Email** — enter the address alerts should be sent to. Configure your SMTP credentials in `.env` (`MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD`, etc.). Works with Gmail, Mailtrap, or any SMTP provider.
+* **Telegram** — enter your bot token (create one via [@BotFather](https://t.me/BotFather)) and your chat ID (find yours via [@userinfobot](https://t.me/userinfobot)).
 
 ---
 
 ## Security Notes
 
-- SSH private keys are encrypted at rest using Laravel's `encrypted` model cast (AES-256).
-- Each instance is fully private — there is no central server, no telemetry, and no shared database between users.
-- This project is intended to be **self-hosted only**. Do not expose your instance to the public internet without adding your own authentication hardening.
+* SSH private keys are encrypted at rest using Laravel's `encrypted` model cast (AES-256).
+* Each instance is fully private — there is no central server, no telemetry, and no shared database between users.
+* This project is intended to be **self-hosted only**. Do not expose your instance to the public internet without adding your own authentication hardening.
 
 ---
 
 ## Roadmap
 
-- [ ] Intrusion / attack detection (failed login analysis, suspicious command patterns)
-- [ ] Docker container monitoring
-- [ ] Multi-user support with role-based access
+* [x] Docker container monitoring
+* [x] Terraform template management
+* [x] Kubernetes pod monitoring
+* [ ] Intrusion/attack detection (failed login analysis, suspicious command patterns)
+* [ ] Multi-user support with role-based access
 
 ---
 
@@ -216,3 +224,7 @@ This project is licensed under the MIT License.
 ## Author
 
 Built by **Mo** ([@motarekdevops](https://github.com/motarekdevops))
+
+```
+
+```
