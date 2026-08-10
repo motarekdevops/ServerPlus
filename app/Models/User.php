@@ -14,6 +14,17 @@ use Illuminate\Notifications\Notifiable;
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
+    /**
+     * Whether this user has admin privileges.
+     * ServerPlus is currently single-user: any authenticated
+     * user is treated as an admin. Replace this with a real
+     * roles/permissions check if multi-user support is added.
+     */
+    public function isAdmin(): bool
+    {
+        return true;
+    }
+
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
