@@ -3,20 +3,26 @@
 namespace App\Livewire;
 
 use App\Models\Server;
-use Livewire\Component;
 use Livewire\Attributes\Layout;
+use Livewire\Component;
 
 #[Layout('layouts.app')]
 class AddServer extends Component
 {
     public string $name = '';
+
     public string $host = '';
+
     public int $port = 22;
+
     public string $username = 'root';
+
     public string $private_key = '';
+
     public string $group = '';
 
     public array $checkTypes = ['cpu', 'ram', 'disk', 'uptime'];
+
     public array $selectedChecks = ['cpu', 'ram', 'disk'];
 
     protected function rules(): array

@@ -30,15 +30,15 @@ class ServerDetailStats extends BaseWidget
                 ->icon($server->status === 'online' ? 'heroicon-o-check-circle' : 'heroicon-o-x-circle')
                 ->color($server->status === 'online' ? 'success' : 'danger'),
 
-            Stat::make('CPU Usage', $cpu ? number_format($cpu->value, 1) . '%' : '—')
+            Stat::make('CPU Usage', $cpu ? number_format($cpu->value, 1).'%' : '—')
                 ->color($this->colorFor($cpu?->status))
                 ->icon('heroicon-o-cpu-chip'),
 
-            Stat::make('RAM Usage', $ram ? number_format($ram->value, 1) . '%' : '—')
+            Stat::make('RAM Usage', $ram ? number_format($ram->value, 1).'%' : '—')
                 ->color($this->colorFor($ram?->status))
                 ->icon('heroicon-o-circle-stack'),
 
-            Stat::make('Disk Usage', $disk ? number_format($disk->value, 1) . '%' : '—')
+            Stat::make('Disk Usage', $disk ? number_format($disk->value, 1).'%' : '—')
                 ->color($this->colorFor($disk?->status))
                 ->icon('heroicon-o-server'),
         ];

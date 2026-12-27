@@ -36,7 +36,7 @@ class DeploymentInspector
 
     protected function env(array $pairs): array
     {
-        return array_map(fn ($p) => explode('=', $p, 2)[0] . '=' . Secrets::HIDDEN, $pairs);
+        return array_map(fn ($p) => explode('=', $p, 2)[0].'='.Secrets::HIDDEN, $pairs);
     }
 
     protected function docker(array $c): array
@@ -44,7 +44,7 @@ class DeploymentInspector
         $ports = [];
         foreach ($c['HostConfig']['PortBindings'] ?? [] as $inner => $binds) {
             foreach ($binds ?? [] as $b) {
-                $ports[] = ($b['HostIp'] ?: '0.0.0.0') . ":{$b['HostPort']} → {$inner}";
+                $ports[] = ($b['HostIp'] ?: '0.0.0.0').":{$b['HostPort']} → {$inner}";
             }
         }
 
@@ -60,7 +60,7 @@ class DeploymentInspector
                 'Compose project' => array_filter([$c['Config']['Labels']['com.docker.compose.project'] ?? null]),
                 'Command' => array_filter([Secrets::mask($command)]),
                 'Ports' => $ports,
-                'Volumes' => array_map(fn ($m) => ($m['Name'] ?? $m['Source']) . ' → ' . $m['Destination'], $c['Mounts'] ?? []),
+                'Volumes' => array_map(fn ($m) => ($m['Name'] ?? $m['Source']).' → '.$m['Destination'], $c['Mounts'] ?? []),
                 'Networks' => array_keys($c['NetworkSettings']['Networks'] ?? []),
                 'Restart policy' => [$c['HostConfig']['RestartPolicy']['Name'] ?: 'no'],
                 'Env' => $this->env($c['Config']['Env'] ?? []),
@@ -78,17 +78,17 @@ class DeploymentInspector
         foreach ($spec['containers'] as $c) {
             $images[] = "{$c['name']}: {$c['image']}";
             foreach ($c['ports'] ?? [] as $p) {
-                $ports[] = $p['containerPort'] . '/' . ($p['protocol'] ?? 'TCP');
+                $ports[] = $p['containerPort'].'/'.($p['protocol'] ?? 'TCP');
             }
             foreach ($c['env'] ?? [] as $e) {
                 $ref = $e['valueFrom']['secretKeyRef'] ?? $e['valueFrom']['configMapKeyRef'] ?? null;
-                $env[] = $e['name'] . ($ref ? " (from {$ref['name']})" : '=' . Secrets::HIDDEN);
+                $env[] = $e['name'].($ref ? " (from {$ref['name']})" : '='.Secrets::HIDDEN);
             }
             foreach ($c['volumeMounts'] ?? [] as $m) {
                 $mounts[] = "{$m['name']} → {$m['mountPath']}";
             }
             if (! empty($c['resources'])) {
-                $resources[] = "{$c['name']}: " . json_encode($c['resources']);
+                $resources[] = "{$c['name']}: ".json_encode($c['resources']);
             }
         }
 

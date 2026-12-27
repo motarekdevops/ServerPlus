@@ -8,6 +8,10 @@ class Deployment extends Model
 {
     protected $guarded = [];
 
+    protected $casts = [
+        'success' => 'boolean',
+    ];
+
     public function server()
     {
         return $this->belongsTo(Server::class);

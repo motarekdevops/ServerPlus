@@ -24,7 +24,7 @@ class ServerStatsOverview extends BaseWidget
                 ->color('gray'),
 
             Stat::make('Online', $online)
-                ->description($online . ' of ' . $total . ' servers up')
+                ->description($online.' of '.$total.' servers up')
                 ->icon('heroicon-o-check-circle')
                 ->color('success'),
 

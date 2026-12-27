@@ -61,7 +61,7 @@ ServerPlus lets you monitor your Linux servers over SSH — no agents to install
 
 | Layer | Technology |
 |---|---|
-| Backend | Laravel 12 (PHP 8.3+) |
+| Backend | Laravel 13 (PHP 8.3+) |
 | Admin Panel | Filament 3 |
 | Database | SQLite |
 | SSH | phpseclib3 |
@@ -96,7 +96,7 @@ This will:
 4. Start the queue worker and scheduler
 5. Launch the app and open your browser automatically
 
-Once it's up, log in at **http://localhost:8000/admin** with:
+Once it's up, log in at **http://localhost:8000/server-plus-dashboard** with:
 
 * **Email:** `admin@serverplus.local`
 * **Password:** `password`
@@ -149,19 +149,19 @@ php artisan serve
 # Terminal 2 — queue worker (runs the SSH checks)
 php artisan queue:work
 
-# Terminal 3 — scheduler (triggers checks every 5 minutes)
+# Terminal 3 — scheduler (triggers checks every minute)
 php artisan schedule:work
 
 ```
 
-Visit **http://localhost:8000/admin** and log in with the account you created.
+Visit **http://localhost:8000/server-plus-dashboard** and log in with the account you created.
 
 ---
 
 ## How It Works
 
 1. **Add a server** — provide a host, SSH username, and private key through the admin panel. Choose which checks to run (CPU, RAM, disk, uptime).
-2. **Scheduler runs every 5 minutes** — dispatches a background job for each server.
+2. **Scheduler runs every minute** — dispatches a background check job for each server (container and pod stats refresh every 5 minutes).
 3. **Job connects over SSH** — pulls live metrics using standard Linux commands (`top`, `free`, `df`, `/proc/uptime`).
 4. **Check engine evaluates the result** — compares it against your warning/critical thresholds (for SSL, fewer days remaining means worse status).
 5. **Alerts fire on critical status** — a record is saved, and a notification is sent via email and/or Telegram, based on your settings.

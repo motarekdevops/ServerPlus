@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Models\Server;
-use phpseclib3\Net\SSH2;
 use phpseclib3\Crypt\PublicKeyLoader;
+use phpseclib3\Net\SSH2;
 
 class SshService
 {
@@ -25,7 +25,7 @@ class SshService
         if (! $ssh->login($server->username, $key)) {
             $lastError = $ssh->getLastError();
             throw new \Exception(
-                $lastError ? "Authentication failed: {$lastError}" : "Authentication failed: invalid credentials or unreachable host"
+                $lastError ? "Authentication failed: {$lastError}" : 'Authentication failed: invalid credentials or unreachable host'
             );
         }
 
@@ -35,30 +35,35 @@ class SshService
     public function getCpuUsage(SSH2 $ssh): float
     {
         $output = $ssh->exec("top -bn1 | grep 'Cpu(s)' | awk '{print $2+$4}'");
+
         return (float) trim($output);
     }
 
     public function getRamUsage(SSH2 $ssh): float
     {
         $output = $ssh->exec("free | grep Mem | awk '{print (\$3/\$2) * 100.0}'");
+
         return (float) trim($output);
     }
 
     public function getDiskUsage(SSH2 $ssh): float
     {
         $output = $ssh->exec("df -h / | tail -1 | awk '{print \$5}' | tr -d '%'");
+
         return (float) trim($output);
     }
 
     public function getUptime(SSH2 $ssh): float
     {
         $output = $ssh->exec("cat /proc/uptime | awk '{print \$1}'");
+
         return (float) trim($output);
     }
 
     public function getAvailableUpdates(SSH2 $ssh): int
     {
-        $output = $ssh->exec("apt list --upgradable 2>/dev/null | grep -c upgradable");
+        $output = $ssh->exec('apt list --upgradable 2>/dev/null | grep -c upgradable');
+
         return (int) trim($output);
     }
 
@@ -135,7 +140,7 @@ class SshService
      */
     public function renewCertificate(SSH2 $ssh, string $domain, ?string $webServer): string
     {
-        $output = $ssh->exec("sudo certbot renew --cert-name " . escapeshellarg($domain) . " --non-interactive 2>&1");
+        $output = $ssh->exec('sudo certbot renew --cert-name '.escapeshellarg($domain).' --non-interactive 2>&1');
 
         if ($webServer === 'nginx') {
             $ssh->exec('sudo systemctl reload nginx 2>&1');
@@ -152,7 +157,7 @@ class SshService
     protected function run(SSH2 $ssh, string $command, int $timeout = 30): string
     {
         $ssh->setTimeout($timeout);
-        $output = trim((string) $ssh->exec($command . ' 2>&1'));
+        $output = trim((string) $ssh->exec($command.' 2>&1'));
         $timedOut = $ssh->isTimeout();
         $exit = $ssh->getExitStatus();
         $ssh->setTimeout(10);
@@ -217,27 +222,27 @@ class SshService
 
     public function getContainerLogs(SSH2 $ssh, string $id, int $lines = 200): string
     {
-        return $this->run($ssh, 'docker logs --tail ' . $lines . ' ' . escapeshellarg($id));
+        return $this->run($ssh, 'docker logs --tail '.$lines.' '.escapeshellarg($id));
     }
 
     public function startContainer(SSH2 $ssh, string $id): string
     {
-        return $this->run($ssh, 'docker start ' . escapeshellarg($id));
+        return $this->run($ssh, 'docker start '.escapeshellarg($id));
     }
 
     public function stopContainer(SSH2 $ssh, string $id): string
     {
-        return $this->run($ssh, 'docker stop ' . escapeshellarg($id), 60);
+        return $this->run($ssh, 'docker stop '.escapeshellarg($id), 60);
     }
 
     public function restartContainer(SSH2 $ssh, string $id): string
     {
-        return $this->run($ssh, 'docker restart ' . escapeshellarg($id), 60);
+        return $this->run($ssh, 'docker restart '.escapeshellarg($id), 60);
     }
 
     public function removeContainer(SSH2 $ssh, string $id): string
     {
-        return $this->run($ssh, 'docker rm -f ' . escapeshellarg($id), 60);
+        return $this->run($ssh, 'docker rm -f '.escapeshellarg($id), 60);
     }
 
     /**
@@ -252,18 +257,18 @@ class SshService
         $command = 'docker run -d';
 
         if (! empty($config['name'])) {
-            $command .= ' --name ' . escapeshellarg($config['name']);
+            $command .= ' --name '.escapeshellarg($config['name']);
         }
 
         foreach (array_filter(array_map('trim', explode(',', $config['ports'] ?? ''))) as $port) {
-            $command .= ' -p ' . escapeshellarg($port);
+            $command .= ' -p '.escapeshellarg($port);
         }
 
         foreach (array_filter(array_map('trim', explode("\n", $config['env'] ?? ''))) as $env) {
-            $command .= ' -e ' . escapeshellarg($env);
+            $command .= ' -e '.escapeshellarg($env);
         }
 
-        return $this->run($ssh, $command . ' -- ' . escapeshellarg($config['image']), 300);
+        return $this->run($ssh, $command.' -- '.escapeshellarg($config['image']), 300);
     }
 
     // ---------------- Kubernetes ----------------
@@ -317,14 +322,14 @@ class SshService
 
     public function getPodLogs(SSH2 $ssh, string $namespace, string $name, int $lines = 200): string
     {
-        return $this->run($ssh, 'kubectl logs --all-containers --tail=' . $lines
-            . ' -n ' . escapeshellarg($namespace) . ' ' . escapeshellarg($name));
+        return $this->run($ssh, 'kubectl logs --all-containers --tail='.$lines
+            .' -n '.escapeshellarg($namespace).' '.escapeshellarg($name));
     }
 
     public function deletePod(SSH2 $ssh, string $namespace, string $name): string
     {
-        return $this->run($ssh, 'kubectl delete pod -n ' . escapeshellarg($namespace)
-            . ' ' . escapeshellarg($name) . ' --wait=false');
+        return $this->run($ssh, 'kubectl delete pod -n '.escapeshellarg($namespace)
+            .' '.escapeshellarg($name).' --wait=false');
     }
 
     public function applyManifest(SSH2 $ssh, string $yaml): string

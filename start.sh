@@ -1,37 +1,54 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-echo "🚀 Starting ServerPulse..."
+cd "$(dirname "$0")"
 
-# Free port 8000 if something else is using it (e.g. a leftover php artisan serve)
-PORT_PID=$(lsof -ti:8000 2>/dev/null)
-if [[ -n "$PORT_PID" ]]; then
-    echo "⚠️  Port 8000 is in use by process $PORT_PID — stopping it..."
-    kill "$PORT_PID" 2>/dev/null
-    sleep 1
+echo "🚀 Starting ServerPlus..."
+
+if [[ ! -f .env ]]; then
+    cp .env.example .env
+    echo "Created .env from .env.example"
 fi
 
-# Build only on first run or when --rebuild is passed
-if [[ "$1" == "--rebuild" ]] || [[ -z "$(docker images -q serverpulse-serverplus 2>/dev/null)" ]]; then
-    echo "🔨 Building image (first run or --rebuild requested)..."
-    docker compose up -d --build
-else
-    echo "⚡ Image already exists, starting without rebuild..."
-    docker compose up -d
+# Only check the port when the container is not already running.
+if [[ -z "$(docker compose ps -q --status running serverplus 2>/dev/null || true)" ]]; then
+    if command -v lsof >/dev/null 2>&1 && lsof -ti:8000 >/dev/null 2>&1; then
+        echo "❌ Port 8000 is already in use. Stop that process or change the port in docker-compose.yml." >&2
+        exit 1
+    fi
 fi
+
+if [[ "${1:-}" == "--rebuild" ]] || [[ -z "$(docker compose images -q serverplus 2>/dev/null || true)" ]]; then
+    echo "🔨 Building image..."
+    docker compose build --pull
+fi
+
+docker compose up -d
 
 echo "⏳ Waiting for app to be ready..."
-until curl -s http://localhost:8000/server-plus-dashboard > /dev/null 2>&1; do
+ready=0
+for _ in $(seq 1 60); do
+    if curl -fsS -o /dev/null http://localhost:8000/up 2>/dev/null; then
+        ready=1
+        break
+    fi
     sleep 1
 done
 
-echo "✅ ServerPulse is ready!"
+if [[ "$ready" -ne 1 ]]; then
+    echo "❌ ServerPlus did not become ready in time. Check logs with: docker compose logs" >&2
+    exit 1
+fi
 
-if which xdg-open > /dev/null; then
-    xdg-open http://localhost:8000/server-plus-dashboard/login
-elif which open > /dev/null; then
-    open http://localhost:8000/server-plus-dashboard/login
+echo "✅ ServerPlus is ready!"
+
+URL="http://localhost:8000/server-plus-dashboard/login"
+if command -v xdg-open >/dev/null 2>&1; then
+    xdg-open "$URL" >/dev/null 2>&1 || true
+elif command -v open >/dev/null 2>&1; then
+    open "$URL" >/dev/null 2>&1 || true
 else
-    echo "Open your browser at: http://localhost:8000/server-plus-dashboard/login"
+    echo "Open your browser at: $URL"
 fi
 
 docker compose logs -f

@@ -2,7 +2,10 @@
 
 namespace App\Filament\Pages;
 
+use App\Jobs\DeletePodJob;
 use App\Models\Pod;
+use App\Services\SshService;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Tables;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -130,7 +133,7 @@ class Pods extends Page implements HasTable
                     ->icon('heroicon-o-document-text')
                     ->modalHeading(fn ($record) => "Logs: {$record->name}")
                     ->modalContent(function ($record) {
-                        $sshService = app(\App\Services\SshService::class);
+                        $sshService = app(SshService::class);
                         try {
                             $ssh = $sshService->connect($record->server);
                             $logs = $sshService->getPodLogs($ssh, $record->namespace, $record->name);
@@ -153,28 +156,13 @@ class Pods extends Page implements HasTable
                     ->modalDescription('Kubernetes will typically recreate this pod automatically if it is managed by a Deployment/ReplicaSet. This cannot be undone directly.')
                     ->modalSubmitActionLabel('Yes, delete it')
                     ->action(function ($record) {
-                        $sshService = app(\App\Services\SshService::class);
-                        $podSyncService = app(\App\Services\PodSyncService::class);
+                        DeletePodJob::dispatch($record, auth()->id());
 
-                        try {
-                            $ssh = $sshService->connect($record->server);
-                            $output = $sshService->deletePod($ssh, $record->namespace, $record->name);
-
-                            $freshSsh = $sshService->connect($record->server);
-                            $podSyncService->sync($record->server, $sshService, $freshSsh);
-
-                            \Filament\Notifications\Notification::make()
-                                ->title('Delete command sent')
-                                ->body(str($output)->limit(150))
-                                ->success()
-                                ->send();
-                        } catch (\Throwable $e) {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Delete failed')
-                                ->body($e->getMessage())
-                                ->danger()
-                                ->send();
-                        }
+                        Notification::make()
+                            ->title('Delete command queued')
+                            ->body('The pod list will update once the deletion finishes.')
+                            ->success()
+                            ->send();
                     }),
             ])
             ->defaultSort('last_seen_at', 'desc')

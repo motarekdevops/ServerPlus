@@ -1,4 +1,4 @@
-# Contributing to ServerPulse
+# Contributing to ServerPlus
 
 Thanks for your interest in contributing! This project is free and open source, and contributions of all kinds are welcome — bug fixes, features, documentation improvements, or just reporting issues.
 

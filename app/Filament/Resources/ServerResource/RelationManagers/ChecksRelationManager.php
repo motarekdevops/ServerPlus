@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\ServerResource\RelationManagers;
 
-use App\Services\SshService;
+use App\Jobs\RenewSslCertificateJob;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
@@ -128,6 +128,7 @@ class ChecksRelationManager extends RelationManager
                     ->badge()
                     ->color(function ($record) {
                         $latest = $record->results()->latest()->first();
+
                         return match ($latest?->status) {
                             'critical' => 'danger',
                             'warning' => 'warning',
@@ -150,80 +151,15 @@ class ChecksRelationManager extends RelationManager
                     ->visible(fn ($record) => $record->type === 'ssl')
                     ->requiresConfirmation()
                     ->modalHeading('Renew SSL Certificate')
-                    ->modalDescription(function ($record) {
-                        $server = $this->getOwnerRecord();
+                    ->modalDescription(fn ($record) => "This will run 'certbot renew' for {$record->domain} on {$this->getOwnerRecord()->name} and reload the detected web server. Continue?")
+                    ->action(function ($record) {
+                        RenewSslCertificateJob::dispatch($record, auth()->id());
 
-                        try {
-                            $sshService = app(SshService::class);
-                            $ssh = $sshService->connect($server);
-                            $webServer = $sshService->detectWebServer($ssh, $record->domain);
-                        } catch (\Throwable $e) {
-                            return "Could not connect to the server to detect the web server. Error: {$e->getMessage()}";
-                        }
-
-                        if ($webServer === null) {
-                            return "Couldn't detect a local Nginx or Apache config for {$record->domain} on this server. "
-                                . "This domain may be managed by your hosting provider or DNS panel — please renew it there, "
-                                . "or run the appropriate certbot command manually on the server.";
-                        }
-
-                        return "This will run 'certbot renew' for {$record->domain} and reload {$webServer} on {$server->name}. Continue?";
-                    })
-                    ->action(function ($record, SshService $sshService) {
-                        $server = $this->getOwnerRecord();
-
-                        try {
-                            $ssh = $sshService->connect($server);
-                            $webServer = $sshService->detectWebServer($ssh, $record->domain);
-
-                            if ($webServer === null) {
-                                Notification::make()
-                                    ->title('No local web server detected')
-                                    ->body("Please renew {$record->domain} through your hosting provider, or run certbot manually on the server.")
-                                    ->warning()
-                                    ->send();
-
-                                return;
-                            }
-
-                            $output = $sshService->renewCertificate($ssh, $record->domain, $webServer);
-
-                            $record->update(['ssl_last_renewed_at' => now()]);
-
-                            // Re-check the certificate immediately so the dashboard reflects
-                            // the new expiry date right away, instead of waiting for the
-                            // next scheduled check.
-                            try {
-                                $details = $sshService->getSslCertificateDetails($ssh, $record->domain);
-
-                                $record->update([
-                                    'ssl_issued_at' => $details['issued_at'],
-                                    'ssl_expires_at' => $details['expires_at'],
-                                ]);
-
-                                \App\Models\CheckResult::create([
-                                    'server_check_id' => $record->id,
-                                    'value' => $details['days_remaining'],
-                                    'status' => 'ok',
-                                ]);
-
-                                $record->update(['last_alerted_at' => null]);
-                            } catch (\Throwable $e) {
-                                // Renewal succeeded; the immediate re-check is best-effort.
-                            }
-
-                            Notification::make()
-                                ->title('Certificate renewal executed')
-                                ->body(str($output)->limit(200))
-                                ->success()
-                                ->send();
-                        } catch (\Throwable $e) {
-                            Notification::make()
-                                ->title('Renewal failed')
-                                ->body($e->getMessage())
-                                ->danger()
-                                ->send();
-                        }
+                        Notification::make()
+                            ->title('Certificate renewal queued')
+                            ->body('This may take a minute. Refresh to see the updated certificate details.')
+                            ->info()
+                            ->send();
                     }),
 
                 Tables\Actions\EditAction::make(),

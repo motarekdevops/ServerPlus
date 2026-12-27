@@ -6,21 +6,20 @@ if [ ! -f .env ]; then
 fi
 
 if ! grep -q "^APP_KEY=base64" .env; then
-    php artisan key:generate
+    php artisan key:generate --force
 fi
 
+mkdir -p database storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
 touch database/database.sqlite
 
 php artisan migrate --force
 php artisan db:seed --class=ResourceTemplateSeeder --force
 
+# Create the initial admin account only if it does not exist yet.
 php artisan make:filament-user \
     --name="Admin" \
     --email="admin@serverplus.local" \
     --password="password" \
     --no-interaction >/dev/null 2>&1 || true
 
-php artisan queue:work --daemon &
-php artisan schedule:work &
-
-php artisan serve --host=0.0.0.0 --port=8000
+exec supervisord -c /etc/supervisor/conf.d/serverplus.conf

@@ -12,7 +12,7 @@ class CheckEngineTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->engine = new CheckEngine();
+        $this->engine = new CheckEngine;
     }
 
     public function test_returns_ok_when_value_below_warning(): void

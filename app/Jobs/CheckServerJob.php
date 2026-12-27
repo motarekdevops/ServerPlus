@@ -9,42 +9,36 @@ use App\Services\AlertDispatcher;
 use App\Services\CheckEngine;
 use App\Services\SshService;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 
-class CheckServerJob implements ShouldQueue
+class CheckServerJob implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    protected int $alertCooldownMinutes = 30;
+    public int $tries = 1;
 
-    public function __construct(public Server $server) {}
+    public int $timeout = 180;
+
+    public int $uniqueFor = 55;
+
+    public function __construct(public Server $server, public int $alertCooldownMinutes = 30) {}
+
+    public function uniqueId(): string
+    {
+        return (string) $this->server->id;
+    }
 
     public function handle(SshService $sshService, CheckEngine $engine, AlertDispatcher $alertDispatcher): void
     {
         try {
             $ssh = $sshService->connect($this->server);
         } catch (\Throwable $e) {
-            $wasOnline = $this->server->status !== 'offline';
-
-            $this->server->update([
-                'status' => 'offline',
-                'last_error' => $e->getMessage(),
-            ]);
-
-            if ($wasOnline) {
-                for ($i = 0; $i < 3; $i++) {
-                    $alert = Alert::create([
-                        'server_id' => $this->server->id,
-                        'rule_triggered' => 'Server Is Down',
-                        'message' => "🔴 {$this->server->name} ({$this->server->host}) is unreachable. Error: {$e->getMessage()}",
-                    ]);
-
-                    $alertDispatcher->dispatch($alert);
-                }
-            }
+            $this->markUnreachable($e, $alertDispatcher);
 
             return;
         }
@@ -56,21 +50,47 @@ class CheckServerJob implements ShouldQueue
         ]);
 
         foreach ($this->server->checks()->where('is_active', true)->get() as $check) {
-            try {
-                if ($check->type === 'ssl') {
-                    $this->handleSslCheck($check, $sshService, $ssh, $alertDispatcher);
-                    continue;
+            if ($check->type === 'ssl') {
+                try {
+                    $this->handleSslCheck($check, $sshService, $ssh, $engine, $alertDispatcher);
+                } catch (\Throwable $e) {
+                    Log::warning('SSL check failed', [
+                        'server_id' => $this->server->id,
+                        'check_id' => $check->id,
+                        'error' => $e->getMessage(),
+                    ]);
                 }
 
+                continue;
+            }
+
+            try {
                 $value = match ($check->type) {
                     'cpu' => $sshService->getCpuUsage($ssh),
                     'ram' => $sshService->getRamUsage($ssh),
                     'disk' => $sshService->getDiskUsage($ssh),
                     'uptime' => $sshService->getUptime($ssh),
                     'updates' => $sshService->getAvailableUpdates($ssh),
-                    default => 0,
+                    default => null,
                 };
             } catch (\Throwable $e) {
+                Log::warning('Server check failed to run', [
+                    'server_id' => $this->server->id,
+                    'check_id' => $check->id,
+                    'type' => $check->type,
+                    'error' => $e->getMessage(),
+                ]);
+
+                continue;
+            }
+
+            if ($value === null) {
+                Log::warning('Unsupported check type skipped', [
+                    'server_id' => $this->server->id,
+                    'check_id' => $check->id,
+                    'type' => $check->type,
+                ]);
+
                 continue;
             }
 
@@ -90,7 +110,38 @@ class CheckServerJob implements ShouldQueue
         }
     }
 
-    protected function handleSslCheck($check, SshService $sshService, $ssh, AlertDispatcher $alertDispatcher): void
+    protected function markUnreachable(\Throwable $e, AlertDispatcher $alertDispatcher): void
+    {
+        $wasOffline = $this->server->status === 'offline';
+
+        $this->server->update([
+            'status' => 'offline',
+            'last_error' => $e->getMessage(),
+        ]);
+
+        if ($wasOffline) {
+            return;
+        }
+
+        $recentDownAlert = Alert::where('server_id', $this->server->id)
+            ->where('rule_triggered', 'Server Is Down')
+            ->where('created_at', '>=', now()->subMinutes($this->alertCooldownMinutes))
+            ->exists();
+
+        if ($recentDownAlert) {
+            return;
+        }
+
+        $alert = Alert::create([
+            'server_id' => $this->server->id,
+            'rule_triggered' => 'Server Is Down',
+            'message' => "🔴 {$this->server->name} ({$this->server->host}) is unreachable. Error: {$e->getMessage()}",
+        ]);
+
+        $alertDispatcher->dispatch($alert);
+    }
+
+    protected function handleSslCheck($check, SshService $sshService, $ssh, CheckEngine $engine, AlertDispatcher $alertDispatcher): void
     {
         if (empty($check->domain)) {
             return;
@@ -99,6 +150,13 @@ class CheckServerJob implements ShouldQueue
         try {
             $details = $sshService->getSslCertificateDetails($ssh, $check->domain);
         } catch (\Throwable $e) {
+            Log::warning('Could not retrieve SSL certificate details', [
+                'server_id' => $this->server->id,
+                'check_id' => $check->id,
+                'domain' => $check->domain,
+                'error' => $e->getMessage(),
+            ]);
+
             return;
         }
 
@@ -112,7 +170,7 @@ class CheckServerJob implements ShouldQueue
         // Custom per-domain threshold takes priority; falls back to warning_threshold.
         $alertThreshold = $check->alert_days_before ?: $check->warning_threshold;
 
-        $status = $this->evaluateSsl($daysRemaining, $alertThreshold, $check->critical_threshold);
+        $status = $engine->evaluateSsl($daysRemaining, $alertThreshold, $check->critical_threshold);
 
         CheckResult::create([
             'server_check_id' => $check->id,
@@ -137,22 +195,6 @@ class CheckServerJob implements ShouldQueue
     protected function abs(int $value): int
     {
         return abs($value);
-    }
-
-    /**
-     * SSL logic is inverted compared to CPU/RAM/Disk: fewer days remaining = worse.
-     */
-    protected function evaluateSsl(int $daysRemaining, float $warningThreshold, float $criticalThreshold): string
-    {
-        if ($daysRemaining <= $criticalThreshold) {
-            return 'critical';
-        }
-
-        if ($daysRemaining <= $warningThreshold) {
-            return 'warning';
-        }
-
-        return 'ok';
     }
 
     protected function maybeAlert($check, AlertDispatcher $alertDispatcher, string $rule, string $message): void

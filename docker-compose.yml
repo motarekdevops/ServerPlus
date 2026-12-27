@@ -3,7 +3,7 @@ services:
     build: .
     container_name: serverplus
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./database:/var/www/html/database
       - ./.env:/var/www/html/.env
@@ -12,5 +12,10 @@ services:
       - DB_CONNECTION=sqlite
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    stdin_open: true
-    tty: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

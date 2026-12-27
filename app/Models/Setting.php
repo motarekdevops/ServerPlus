@@ -11,6 +11,10 @@ class Setting extends Model
         'telegram_enabled', 'telegram_bot_token', 'telegram_chat_id',
     ];
 
+    protected $hidden = [
+        'telegram_bot_token',
+    ];
+
     protected $casts = [
         'email_enabled' => 'boolean',
         'telegram_enabled' => 'boolean',

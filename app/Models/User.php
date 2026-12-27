@@ -14,15 +14,20 @@ use Illuminate\Notifications\Notifiable;
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
+    /** New users are admins by default; the role is not mass assignable. */
+    protected $attributes = [
+        'role' => 'admin',
+    ];
+
     /**
      * Whether this user has admin privileges.
-     * ServerPlus is currently single-user: any authenticated
-     * user is treated as an admin. Replace this with a real
-     * roles/permissions check if multi-user support is added.
+     * ServerPlus is currently single-user, so the seeded/first user is an
+     * admin. Replace this with granular permissions if multi-user support
+     * with additional roles is added.
      */
     public function isAdmin(): bool
     {
-        return true;
+        return $this->role === 'admin';
     }
 
     /** @use HasFactory<UserFactory> */

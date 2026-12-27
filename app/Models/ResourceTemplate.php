@@ -24,7 +24,7 @@ class ResourceTemplate extends Model
         $content = $this->content;
 
         foreach ($values as $key => $value) {
-            $content = str_replace('{{' . $key . '}}', $value, $content);
+            $content = str_replace('{{'.$key.'}}', $value, $content);
         }
 
         return $content;
@@ -40,7 +40,7 @@ class ResourceTemplate extends Model
 
         foreach ($this->files ?? [] as $filename => $fileContent) {
             foreach ($values as $key => $value) {
-                $fileContent = str_replace('{{' . $key . '}}', $value, $fileContent);
+                $fileContent = str_replace('{{'.$key.'}}', $value, $fileContent);
             }
             $rendered[$filename] = $fileContent;
         }
@@ -51,5 +51,17 @@ class ResourceTemplate extends Model
     public function isMultiFile(): bool
     {
         return ! empty($this->files);
+    }
+
+    public function isSupportedType(): bool
+    {
+        return in_array($this->type, [
+            'docker',
+            'compose',
+            'k8s-deployment',
+            'dockerfile',
+            'docker-command',
+            'k8s-command',
+        ], true);
     }
 }

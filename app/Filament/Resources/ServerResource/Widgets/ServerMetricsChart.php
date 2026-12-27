@@ -11,7 +11,7 @@ class ServerMetricsChart extends ChartWidget
 
     protected static ?string $heading = 'Resource Usage History';
 
-    protected int | string | array $columnSpan = 'full';
+    protected int|string|array $columnSpan = 'full';
 
     protected function getData(): array
     {

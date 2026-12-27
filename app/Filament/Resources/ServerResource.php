@@ -4,9 +4,11 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\ServerResource\Pages;
 use App\Filament\Resources\ServerResource\RelationManagers;
+use App\Jobs\TestServerConnectionJob;
 use App\Models\Server;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -126,27 +128,18 @@ class ServerResource extends Resource
                     ]),
             ])
             ->actions([
-Tables\Actions\Action::make('test_connection')
+                Tables\Actions\Action::make('test_connection')
                     ->label('Test Connection')
                     ->icon('heroicon-o-signal')
                     ->color('info')
                     ->action(function ($record) {
-                        $sshService = app(\App\Services\SshService::class);
-                        try {
-                            $sshService->connect($record);
-                            $record->update(['status' => 'online', 'last_error' => null, 'last_checked_at' => now()]);
-                            \Filament\Notifications\Notification::make()
-                                ->title('Connection successful')
-                                ->success()
-                                ->send();
-                        } catch (\Throwable $e) {
-                            $record->update(['status' => 'offline', 'last_error' => $e->getMessage()]);
-                            \Filament\Notifications\Notification::make()
-                                ->title('Connection failed')
-                                ->body($e->getMessage())
-                                ->danger()
-                                ->send();
-                        }
+                        TestServerConnectionJob::dispatch($record, auth()->id());
+
+                        Notification::make()
+                            ->title('Connection test queued')
+                            ->body('The result will appear in the server list shortly.')
+                            ->info()
+                            ->send();
                     }),
                 Tables\Actions\ViewAction::make(),
                 Tables\Actions\EditAction::make(),
@@ -157,7 +150,8 @@ Tables\Actions\Action::make('test_connection')
                     Tables\Actions\DeleteBulkAction::make(),
                 ]),
             ])
-            ->defaultSort('created_at', 'desc');
+            ->defaultSort('created_at', 'desc')
+            ->poll('15s');
     }
 
     public static function getRelations(): array
@@ -177,4 +171,3 @@ Tables\Actions\Action::make('test_connection')
         ];
     }
 }
-

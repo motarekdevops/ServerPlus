@@ -2,14 +2,20 @@
 
 namespace App\Filament\Pages;
 
+use App\Jobs\ContainerActionJob;
+use App\Jobs\CreateContainerJob;
 use App\Models\Container;
-use App\Models\ContainerEvent;
+use App\Models\Server;
+use App\Services\SshService;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Tables;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 
 class Containers extends Page implements HasTable
 {
@@ -68,7 +74,7 @@ class Containers extends Page implements HasTable
 
                 Tables\Columns\TextColumn::make('cpu_percent')
                     ->label('CPU %')
-                    ->formatStateUsing(fn ($state) => $state === null ? '—' : number_format($state, 1) . '%')
+                    ->formatStateUsing(fn ($state) => $state === null ? '—' : number_format($state, 1).'%')
                     ->color(fn ($state) => match (true) {
                         $state === null => 'gray',
                         $state >= 90 => 'danger',
@@ -113,13 +119,13 @@ class Containers extends Page implements HasTable
                     ->color('primary')
                     ->visible(fn () => auth()->user()?->isAdmin())
                     ->form([
-                        \Filament\Forms\Components\Select::make('server_id')
+                        Select::make('server_id')
                             ->label('Server')
-                            ->options(\App\Models\Server::pluck('name', 'id'))
+                            ->options(Server::pluck('name', 'id'))
                             ->required()
                             ->searchable(),
 
-                        \Filament\Forms\Components\TextInput::make('name')
+                        TextInput::make('name')
                             ->label('Container name')
                             ->required()
                             ->regex('/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/')
@@ -128,7 +134,7 @@ class Containers extends Page implements HasTable
                             ])
                             ->maxLength(63),
 
-                        \Filament\Forms\Components\TextInput::make('image')
+                        TextInput::make('image')
                             ->label('Image')
                             ->placeholder('nginx:latest')
                             ->required()
@@ -137,7 +143,7 @@ class Containers extends Page implements HasTable
                                 'regex' => 'Enter a valid image name, e.g. nginx:latest.',
                             ]),
 
-                        \Filament\Forms\Components\TextInput::make('ports')
+                        TextInput::make('ports')
                             ->label('Port mappings')
                             ->placeholder('8080:80, 8443:443')
                             ->helperText('Comma-separated host:container pairs. Leave blank for none.')
@@ -146,29 +152,22 @@ class Containers extends Page implements HasTable
                                 'regex' => 'Use host:container pairs like 8080:80, comma-separated.',
                             ]),
 
-                        \Filament\Forms\Components\Textarea::make('env')
+                        Textarea::make('env')
                             ->label('Environment variables')
                             ->placeholder("KEY=value\nANOTHER_KEY=value")
                             ->helperText('One per line. Leave blank for none.')
                             ->rows(3),
                     ])
-                    ->action(function (array $data, \App\Services\ContainerCommandService $service) {
-                        $server = \App\Models\Server::findOrFail($data['server_id']);
+                    ->action(function (array $data) {
+                        $server = Server::findOrFail($data['server_id']);
 
-                        $command = $service->createContainer($server, $data);
+                        CreateContainerJob::dispatch($server, $data, auth()->id());
 
-                        if ($command->status === 'success') {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Container created')
-                                ->success()
-                                ->send();
-                        } else {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Container creation failed')
-                                ->body($command->output)
-                                ->danger()
-                                ->send();
-                        }
+                        Notification::make()
+                            ->title('Container creation queued')
+                            ->body('The new container will appear in the list once it has started.')
+                            ->success()
+                            ->send();
                     }),
             ])
             ->filters([
@@ -202,7 +201,7 @@ class Containers extends Page implements HasTable
                     ->modalHeading(fn ($record) => "Logs: {$record->name}")
                     ->modalContent(function ($record) {
                         try {
-                            $sshService = app(\App\Services\SshService::class);
+                            $sshService = app(SshService::class);
                             $ssh = $sshService->connect($record->server);
                             $logs = $sshService->getContainerLogs($ssh, $record->container_id ?? $record->name, 200);
                         } catch (\Throwable $e) {
@@ -223,10 +222,10 @@ class Containers extends Page implements HasTable
                     ->color('success')
                     ->visible(fn ($record) => auth()->user()?->isAdmin() && $record->state !== 'running')
                     ->requiresConfirmation()
-                    ->action(function ($record, \App\Services\ContainerCommandService $service) {
-                        $service->execute($record, 'start');
-                        \Filament\Notifications\Notification::make()
-                            ->title('Start command sent')
+                    ->action(function ($record) {
+                        ContainerActionJob::dispatch($record, 'start', auth()->id());
+                        Notification::make()
+                            ->title('Start command queued')
                             ->success()
                             ->send();
                     }),
@@ -237,10 +236,10 @@ class Containers extends Page implements HasTable
                     ->color('warning')
                     ->visible(fn ($record) => auth()->user()?->isAdmin() && $record->state === 'running')
                     ->requiresConfirmation()
-                    ->action(function ($record, \App\Services\ContainerCommandService $service) {
-                        $service->execute($record, 'stop');
-                        \Filament\Notifications\Notification::make()
-                            ->title('Stop command sent')
+                    ->action(function ($record) {
+                        ContainerActionJob::dispatch($record, 'stop', auth()->id());
+                        Notification::make()
+                            ->title('Stop command queued')
                             ->success()
                             ->send();
                     }),
@@ -251,10 +250,10 @@ class Containers extends Page implements HasTable
                     ->color('gray')
                     ->visible(fn () => auth()->user()?->isAdmin())
                     ->requiresConfirmation()
-                    ->action(function ($record, \App\Services\ContainerCommandService $service) {
-                        $service->execute($record, 'restart');
-                        \Filament\Notifications\Notification::make()
-                            ->title('Restart command sent')
+                    ->action(function ($record) {
+                        ContainerActionJob::dispatch($record, 'restart', auth()->id());
+                        Notification::make()
+                            ->title('Restart command queued')
                             ->success()
                             ->send();
                     }),
@@ -268,10 +267,10 @@ class Containers extends Page implements HasTable
                     ->modalHeading(fn ($record) => "Remove {$record->name}?")
                     ->modalDescription('This permanently deletes the container from the server. This cannot be undone.')
                     ->modalSubmitActionLabel('Yes, remove it')
-                    ->action(function ($record, \App\Services\ContainerCommandService $service) {
-                        $service->execute($record, 'remove');
-                        \Filament\Notifications\Notification::make()
-                            ->title('Remove command sent')
+                    ->action(function ($record) {
+                        ContainerActionJob::dispatch($record, 'remove', auth()->id());
+                        Notification::make()
+                            ->title('Remove command queued')
                             ->success()
                             ->send();
                     }),

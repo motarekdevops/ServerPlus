@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Models\Container;
+use App\Models\Server;
 use App\Models\ServerCommand;
-use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 
 class ContainerCommandService
@@ -14,10 +14,9 @@ class ContainerCommandService
         protected ContainerSyncService $containerSyncService,
     ) {}
 
-    public function createContainer(\App\Models\Server $server, array $config): ServerCommand
+    public function createContainer(Server $server, array $config, ?int $userId = null): ServerCommand
     {
-        /** @var User $user */
-        $user = Auth::user();
+        $userId ??= Auth::id();
 
         try {
             $ssh = $this->sshService->connect($server);
@@ -44,15 +43,14 @@ class ContainerCommandService
             'command_type' => 'create',
             'status' => $status,
             'output' => $output,
-            'executed_by' => $user?->id,
+            'executed_by' => $userId,
             'executed_at' => now(),
         ]);
     }
 
-    public function execute(Container $container, string $commandType): ServerCommand
+    public function execute(Container $container, string $commandType, ?int $userId = null): ServerCommand
     {
-        /** @var User $user */
-        $user = Auth::user();
+        $userId ??= Auth::id();
 
         $server = $container->server;
 
@@ -84,7 +82,7 @@ class ContainerCommandService
             'command_type' => $commandType,
             'status' => $status,
             'output' => $output,
-            'executed_by' => $user?->id,
+            'executed_by' => $userId,
             'executed_at' => now(),
         ]);
     }

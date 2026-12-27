@@ -11,7 +11,7 @@ class ServerHealthOverview extends BaseWidget
 {
     protected static ?string $heading = 'Server Health Overview';
 
-    protected int | string | array $columnSpan = 'full';
+    protected int|string|array $columnSpan = 'full';
 
     public function table(Table $table): Table
     {
