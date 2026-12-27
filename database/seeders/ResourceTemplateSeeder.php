@@ -162,228 +162,37 @@ DOCKERFILE,
             ]
         );
 
-        ResourceTemplate::updateOrCreate(
-            ['name' => 'Terraform - AWS EC2 Instance'],
-            [
-                'type' => 'terraform',
-                'description' => 'A basic Terraform configuration for provisioning an AWS EC2 instance. Downloads as main.tf — not executed automatically.',
-                'content' => <<<'TERRAFORM'
-provider "aws" {
-  region = "{{aws_region}}"
-}
+        $commands = [
+            ['docker-command', 'Docker: List containers', "docker ps -a"],
+            ['docker-command', 'Docker: Images', "docker images"],
+            ['docker-command', 'Docker: Pull image', "docker pull nginx:latest"],
+            ['docker-command', 'Docker: Container logs', "docker logs --tail 100 my-app"],
+            ['docker-command', 'Docker: Restart container', "docker restart my-app"],
+            ['docker-command', 'Docker: Resource usage', "docker stats --no-stream"],
+            ['docker-command', 'Docker: Inspect state', "docker inspect --type container my-app"],
+            ['docker-command', 'Docker: Disk usage', "docker system df"],
+            ['docker-command', 'Docker: Volumes and networks', "docker volume ls\ndocker network ls"],
+            ['docker-command', 'Docker: Compose projects', "docker compose ls"],
+            ['docker-command', 'Docker: Remove dangling images', "docker image prune -f"],
+            ['k8s-command', 'K8s: Get all', "kubectl get all -A"],
+            ['k8s-command', 'K8s: Nodes', "kubectl get nodes -o wide"],
+            ['k8s-command', 'K8s: Describe pod', "kubectl describe pod my-pod -n default"],
+            ['k8s-command', 'K8s: Pod logs', "kubectl logs my-pod -n default --tail=100"],
+            ['k8s-command', 'K8s: Events', "kubectl get events -A --sort-by=.lastTimestamp"],
+            ['k8s-command', 'K8s: Scale deployment', "kubectl scale deployment my-app --replicas=3 -n default"],
+            ['k8s-command', 'K8s: Restart deployment', "kubectl rollout restart deployment my-app -n default"],
+            ['k8s-command', 'K8s: Rollout status', "kubectl rollout status deployment my-app -n default --timeout=120s"],
+            ['k8s-command', 'K8s: Rollback', "kubectl rollout undo deployment my-app -n default"],
+            ['k8s-command', 'K8s: Set image', "kubectl set image deployment/my-app my-app=nginx:latest -n default"],
+            ['k8s-command', 'K8s: Top pods', "kubectl top pods -A"],
+            ['k8s-command', 'K8s: Services and ingress', "kubectl get svc,ingress -A"],
+        ];
 
-resource "aws_instance" "{{resource_name}}" {
-  ami           = "{{ami_id}}"
-  instance_type = "{{instance_type}}"
-
-  tags = {
-    Name = "{{tag_name}}"
-  }
-}
-TERRAFORM,
-                'variables' => [
-                    ['key' => 'resource_name', 'label' => 'Resource name', 'type' => 'text', 'required' => true, 'placeholder' => 'app_server'],
-                    ['key' => 'aws_region', 'label' => 'AWS region', 'type' => 'text', 'required' => true, 'placeholder' => 'us-east-1'],
-                    ['key' => 'ami_id', 'label' => 'AMI ID', 'type' => 'text', 'required' => true, 'placeholder' => 'ami-0abcdef1234567890'],
-                    ['key' => 'instance_type', 'label' => 'Instance type', 'type' => 'text', 'required' => true, 'placeholder' => 't3.micro'],
-                    ['key' => 'tag_name', 'label' => 'Name tag', 'type' => 'text', 'required' => true, 'placeholder' => 'my-app-server'],
-                ],
-                'is_active' => true,
-            ]
-        );
-
-        ResourceTemplate::updateOrCreate(
-            ['name' => 'Terraform - AWS S3 Bucket'],
-            [
-                'type' => 'terraform',
-                'description' => 'A basic S3 bucket with versioning and public-access block enabled by default.',
-                'content' => <<<'TERRAFORM'
-provider "aws" {
-  region = "{{aws_region}}"
-}
-
-resource "aws_s3_bucket" "{{resource_name}}" {
-  bucket = "{{bucket_name}}"
-
-  tags = {
-    Name = "{{tag_name}}"
-  }
-}
-
-resource "aws_s3_bucket_versioning" "{{resource_name}}_versioning" {
-  bucket = aws_s3_bucket.{{resource_name}}.id
-
-  versioning_configuration {
-    status = "Enabled"
-  }
-}
-
-resource "aws_s3_bucket_public_access_block" "{{resource_name}}_block" {
-  bucket = aws_s3_bucket.{{resource_name}}.id
-
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-TERRAFORM,
-                'variables' => [
-                    ['key' => 'resource_name', 'label' => 'Resource name', 'type' => 'text', 'required' => true, 'placeholder' => 'app_bucket'],
-                    ['key' => 'aws_region', 'label' => 'AWS region', 'type' => 'text', 'required' => true, 'placeholder' => 'us-east-1'],
-                    ['key' => 'bucket_name', 'label' => 'Bucket name (globally unique)', 'type' => 'text', 'required' => true, 'placeholder' => 'my-app-bucket-2026'],
-                    ['key' => 'tag_name', 'label' => 'Name tag', 'type' => 'text', 'required' => true, 'placeholder' => 'my-app-bucket'],
-                ],
-                'is_active' => true,
-            ]
-        );
-
-        ResourceTemplate::updateOrCreate(
-            ['name' => 'Terraform - AWS VPC'],
-            [
-                'type' => 'terraform',
-                'description' => 'A VPC with one public subnet, an internet gateway, and a route table.',
-                'content' => <<<'TERRAFORM'
-provider "aws" {
-  region = "{{aws_region}}"
-}
-
-resource "aws_vpc" "{{resource_name}}" {
-  cidr_block           = "{{vpc_cidr}}"
-  enable_dns_support   = true
-  enable_dns_hostnames = true
-
-  tags = {
-    Name = "{{tag_name}}"
-  }
-}
-
-resource "aws_subnet" "{{resource_name}}_public" {
-  vpc_id                  = aws_vpc.{{resource_name}}.id
-  cidr_block               = "{{subnet_cidr}}"
-  map_public_ip_on_launch  = true
-  availability_zone        = "{{availability_zone}}"
-
-  tags = {
-    Name = "{{tag_name}}-public"
-  }
-}
-
-resource "aws_internet_gateway" "{{resource_name}}_igw" {
-  vpc_id = aws_vpc.{{resource_name}}.id
-
-  tags = {
-    Name = "{{tag_name}}-igw"
-  }
-}
-
-resource "aws_route_table" "{{resource_name}}_rt" {
-  vpc_id = aws_vpc.{{resource_name}}.id
-
-  route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.{{resource_name}}_igw.id
-  }
-
-  tags = {
-    Name = "{{tag_name}}-rt"
-  }
-}
-
-resource "aws_route_table_association" "{{resource_name}}_rta" {
-  subnet_id      = aws_subnet.{{resource_name}}_public.id
-  route_table_id = aws_route_table.{{resource_name}}_rt.id
-}
-TERRAFORM,
-                'variables' => [
-                    ['key' => 'resource_name', 'label' => 'Resource name', 'type' => 'text', 'required' => true, 'placeholder' => 'app_vpc'],
-                    ['key' => 'aws_region', 'label' => 'AWS region', 'type' => 'text', 'required' => true, 'placeholder' => 'us-east-1'],
-                    ['key' => 'vpc_cidr', 'label' => 'VPC CIDR block', 'type' => 'text', 'required' => true, 'placeholder' => '10.0.0.0/16'],
-                    ['key' => 'subnet_cidr', 'label' => 'Public subnet CIDR', 'type' => 'text', 'required' => true, 'placeholder' => '10.0.1.0/24'],
-                    ['key' => 'availability_zone', 'label' => 'Availability zone', 'type' => 'text', 'required' => true, 'placeholder' => 'us-east-1a'],
-                    ['key' => 'tag_name', 'label' => 'Name tag', 'type' => 'text', 'required' => true, 'placeholder' => 'my-app-vpc'],
-                ],
-                'is_active' => true,
-            ]
-        );
-
-        ResourceTemplate::updateOrCreate(
-            ['name' => 'Terraform - AWS WorkMail Organization'],
-            [
-                'type' => 'terraform',
-                'description' => 'A WorkMail organization backed by a Route53-managed domain.',
-                'content' => <<<'TERRAFORM'
-provider "aws" {
-  region = "{{aws_region}}"
-}
-
-resource "aws_workmail_organization" "{{resource_name}}" {
-  alias = "{{organization_alias}}"
-}
-TERRAFORM,
-                'variables' => [
-                    ['key' => 'resource_name', 'label' => 'Resource name', 'type' => 'text', 'required' => true, 'placeholder' => 'app_workmail'],
-                    ['key' => 'aws_region', 'label' => 'AWS region', 'type' => 'text', 'required' => true, 'placeholder' => 'us-east-1'],
-                    ['key' => 'organization_alias', 'label' => 'Organization alias', 'type' => 'text', 'required' => true, 'placeholder' => 'my-company-mail'],
-                ],
-                'is_active' => true,
-            ]
-        );
-
-        ResourceTemplate::updateOrCreate(
-            ['name' => 'Terraform - AWS SES Domain Identity'],
-            [
-                'type' => 'terraform',
-                'description' => 'Verifies a domain with SES for sending transactional/marketing email.',
-                'content' => <<<'TERRAFORM'
-provider "aws" {
-  region = "{{aws_region}}"
-}
-
-resource "aws_ses_domain_identity" "{{resource_name}}" {
-  domain = "{{domain_name}}"
-}
-
-resource "aws_ses_domain_dkim" "{{resource_name}}_dkim" {
-  domain = aws_ses_domain_identity.{{resource_name}}.domain
-}
-TERRAFORM,
-                'variables' => [
-                    ['key' => 'resource_name', 'label' => 'Resource name', 'type' => 'text', 'required' => true, 'placeholder' => 'app_ses'],
-                    ['key' => 'aws_region', 'label' => 'AWS region', 'type' => 'text', 'required' => true, 'placeholder' => 'us-east-1'],
-                    ['key' => 'domain_name', 'label' => 'Domain to verify', 'type' => 'text', 'required' => true, 'placeholder' => 'mail.example.com'],
-                ],
-                'is_active' => true,
-            ]
-        );
-
-        ResourceTemplate::updateOrCreate(
-            ['name' => 'Terraform - AWS SNS Topic'],
-            [
-                'type' => 'terraform',
-                'description' => 'An SNS topic with an optional email subscription, useful for alerts/notifications.',
-                'content' => <<<'TERRAFORM'
-provider "aws" {
-  region = "{{aws_region}}"
-}
-
-resource "aws_sns_topic" "{{resource_name}}" {
-  name = "{{topic_name}}"
-}
-
-resource "aws_sns_topic_subscription" "{{resource_name}}_email" {
-  topic_arn = aws_sns_topic.{{resource_name}}.arn
-  protocol  = "email"
-  endpoint  = "{{notification_email}}"
-}
-TERRAFORM,
-                'variables' => [
-                    ['key' => 'resource_name', 'label' => 'Resource name', 'type' => 'text', 'required' => true, 'placeholder' => 'app_alerts'],
-                    ['key' => 'aws_region', 'label' => 'AWS region', 'type' => 'text', 'required' => true, 'placeholder' => 'us-east-1'],
-                    ['key' => 'topic_name', 'label' => 'Topic name', 'type' => 'text', 'required' => true, 'placeholder' => 'app-alerts'],
-                    ['key' => 'notification_email', 'label' => 'Notification email', 'type' => 'text', 'required' => true, 'placeholder' => 'ops@example.com'],
-                ],
-                'is_active' => true,
-            ]
-        );
+        foreach ($commands as [$type, $name, $content]) {
+            ResourceTemplate::updateOrCreate(
+                ['name' => $name],
+                ['type' => $type, 'description' => strtok($content, "\n"), 'content' => $content, 'variables' => [], 'is_active' => true],
+            );
+        }
     }
 }

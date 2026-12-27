@@ -12,6 +12,7 @@ fi
 touch database/database.sqlite
 
 php artisan migrate --force
+php artisan db:seed --class=ResourceTemplateSeeder --force
 
 php artisan make:filament-user \
     --name="Admin" \

@@ -53,7 +53,8 @@ class Templates extends Page implements HasTable
                         'compose' => 'warning',
                         'k8s-deployment' => 'success',
                         'dockerfile' => 'gray',
-                        'terraform' => 'terraform',
+                        'docker-command' => 'info',
+                        'k8s-command' => 'success',
                         default => 'gray',
                     }),
 
@@ -69,6 +70,8 @@ class Templates extends Page implements HasTable
                         'compose' => 'Docker Compose',
                         'k8s-deployment' => 'Kubernetes',
                         'dockerfile' => 'Dockerfile',
+                        'docker-command' => 'Docker Commands',
+                        'k8s-command' => 'Kubernetes Commands',
                     ]),
             ])
             ->actions([
@@ -167,11 +170,12 @@ class Templates extends Page implements HasTable
                 'compose' => $this->executeComposeTemplate($server, $this->editorContent),
                 'k8s-deployment' => $this->executeK8sTemplate($server, $this->editorContent),
                 'dockerfile' => $this->executeDockerfileTemplate($server, $this->editorContent),
-                'terraform' => $this->executeTerraformTemplate($server, ['main.tf' => $this->editorContent]),
+                'docker-command', 'k8s-command' => $this->executeCommands($server, $this->editorContent),
                 default => throw new \Exception("Unsupported template type: {$template->type}"),
             };
 
             $this->applySuccess = $result ?: 'Applied successfully.';
+            $this->record($server, $template, true, $this->applySuccess);
 
             Notification::make()
                 ->title('Template applied')
@@ -179,6 +183,7 @@ class Templates extends Page implements HasTable
                 ->send();
         } catch (\Throwable $e) {
             $this->applyError = $e->getMessage();
+            $this->record($server, $template, false, $this->applyError);
 
             Notification::make()
                 ->title('Template failed')
@@ -253,38 +258,47 @@ class Templates extends Page implements HasTable
         return $output;
     }
 
-    protected function executeTerraformTemplate(Server $server, array $files): string
+    /** Runs one docker/kubectl command per line. No shell operators allowed. */
+    protected function executeCommands(Server $server, string $content): string
     {
-        $sshService = app(\App\Services\SshService::class);
-        $ssh = $sshService->connect($server);
+        $lines = array_values(array_filter(
+            array_map('trim', explode("\n", $content)),
+            fn ($l) => $l !== '' && ! str_starts_with($l, '#'),
+        ));
 
-        $checkTerraform = trim($ssh->exec('command -v terraform 2>/dev/null'));
-        if (empty($checkTerraform)) {
-            throw new \Exception('Terraform is not installed on this server. Install it first, then try again.');
+        foreach ($lines as $line) {
+            if (! preg_match('/^(docker|kubectl) /', $line) || preg_match('/[;&|`$<>\\\\]/', $line)) {
+                throw new \Exception("Only plain docker/kubectl commands are allowed: {$line}");
+            }
         }
 
-        $workDir = '/tmp/serverplus-terraform-' . uniqid();
-        $ssh->exec("mkdir -p {$workDir}");
+        $ssh = app(\App\Services\SshService::class)->connect($server);
+        $ssh->setTimeout(300);
+        $output = '';
 
-        foreach ($files as $filename => $fileContent) {
-            $encoded = base64_encode($fileContent);
-            $ssh->exec("echo {$encoded} | base64 -d > {$workDir}/{$filename}");
+        foreach ($lines as $line) {
+            $result = trim((string) $ssh->exec("{$line} 2>&1"));
+            $output .= "$ {$line}\n{$result}\n\n";
+
+            if ($ssh->isTimeout() || $ssh->getExitStatus() !== 0) {
+                throw new \Exception(\App\Services\Secrets::mask($output));
+            }
         }
 
-        $initOutput = trim($ssh->exec("cd {$workDir} && terraform init -input=false 2>&1"));
+        return \App\Services\Secrets::mask($output);
+    }
 
-        if (str_contains(strtolower($initOutput), 'error')) {
-            $ssh->exec("rm -rf {$workDir}");
-            throw new \Exception("terraform init failed:\n{$initOutput}");
-        }
-
-        $applyOutput = trim($ssh->exec("cd {$workDir} && terraform apply -auto-approve -input=false 2>&1"));
-
-        if (str_contains(strtolower($applyOutput), 'error')) {
-            throw new \Exception("terraform apply failed:\n{$applyOutput}");
-        }
-
-        return "Terraform apply complete.\n\n{$applyOutput}";
+    protected function record(Server $server, $template, bool $success, string $output): void
+    {
+        \App\Models\Deployment::create([
+            'server_id' => $server->id,
+            'user_id' => auth()->id(),
+            'template' => $template->name,
+            'type' => $template->type,
+            'content' => \App\Services\Secrets::mask($this->editorContent),
+            'output' => mb_substr(\App\Services\Secrets::mask($output), 0, 20000),
+            'success' => $success,
+        ]);
     }
 
     protected function executeDockerfileTemplate(Server $server, string $dockerfileContent): string
