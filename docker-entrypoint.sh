@@ -17,7 +17,7 @@ php artisan make:filament-user \
     --name="Admin" \
     --email="admin@serverplus.local" \
     --password="password" \
-    --no-interaction || true
+    --no-interaction >/dev/null 2>&1 || true
 
 php artisan queue:work --daemon &
 php artisan schedule:work &

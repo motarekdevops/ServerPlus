@@ -1,3 +1,5 @@
+<?php
+
 use App\Jobs\CheckServerJob;
 use App\Models\Server;
 use Illuminate\Support\Facades\Schedule;
